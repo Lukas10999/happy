@@ -3,7 +3,7 @@ import { hackModes } from '@/sync/modeHacks';
 import { sortPermissionModes } from '@/utils/permissionModeLabels';
 import { sortRigModelsForPicker } from '@/utils/rigModelPickerOrder';
 import { compareVersionsWithPrerelease, isWellFormedVersion } from '@/utils/versionUtils';
-import { CLI_VERSION_WITH_AUTO, getCodeAgentDefaults } from '@/sync/agentDefaults';
+import { CLI_VERSION_WITH_AUTO, getCodeAgentDefaults, getMachineModelCatalog, type ModelCatalogCarrier } from '@/sync/agentDefaults';
 export { CLI_VERSION_WITH_AUTO } from '@/sync/agentDefaults';
 import {
     getRigCurrentModel,
@@ -167,7 +167,13 @@ export function getGeminiPermissionModes(translate: Translate): PermissionMode[]
 // selects the 1M-context variant; unknown bracket models are rejected, so the
 // suffix is honored rather than silently dropped (#1721).
 export function getClaudeModelModes(): ModelMode[] {
+    // Fallback only: a machine on happy-cli with a model catalog reports its
+    // own list (getModelModesForMachine), and this one is not consulted.
     return [
+        { key: 'claude-opus-5-6', name: 'Opus 5.6', description: null, providerId: 'anthropic', providerName: 'Anthropic' },
+        { key: 'claude-fable-5-2', name: 'Fable 5.2', description: null, providerId: 'anthropic', providerName: 'Anthropic' },
+        { key: 'claude-sonnet-5-6', name: 'Sonnet 5.6', description: null, providerId: 'anthropic', providerName: 'Anthropic' },
+        { key: 'claude-haiku-5-5', name: 'Haiku 5.5', description: null, providerId: 'anthropic', providerName: 'Anthropic' },
         { key: 'claude-fable-5-1', name: 'Fable 5.1', description: '1M context', providerId: 'anthropic', providerName: 'Anthropic' },
         { key: 'claude-fable-5', name: 'Fable 5', description: null, providerId: 'anthropic', providerName: 'Anthropic' },
         { key: 'claude-opus-5-5', name: 'Opus 5.5', description: null, providerId: 'anthropic', providerName: 'Anthropic' },
@@ -342,6 +348,55 @@ export function getAgyModelModes(): ModelMode[] {
     ];
 }
 
+const CATALOG_PROVIDERS: Record<string, { providerId: string; providerName: string }> = {
+    claude: { providerId: 'anthropic', providerName: 'Anthropic' },
+    codex: { providerId: 'openai', providerName: 'OpenAI' },
+};
+
+/**
+ * The picker rows for a flavor as the machine's own harness reports them, or
+ * an empty list when the machine publishes no catalog for it.
+ */
+export function getMachineModelModes(flavor: AgentFlavor, machineMetadata: ModelCatalogCarrier): ModelMode[] {
+    const provider = CATALOG_PROVIDERS[flavor === 'codex' ? 'codex' : 'claude'];
+    return getMachineModelCatalog(machineMetadata, flavor).map((entry) => ({
+        key: entry.code,
+        name: entry.value,
+        description: entry.description ?? null,
+        ...provider,
+        ...(entry.efforts ? { thinkingLevels: entry.efforts } : {}),
+    }));
+}
+
+/**
+ * Model rows for a chat on this machine: the machine's live catalog when it
+ * publishes one, the built-in list otherwise (an older CLI, or no machine).
+ */
+export function getModelModesForMachine(
+    flavor: AgentFlavor,
+    translate: Translate,
+    machineMetadata: ModelCatalogCarrier,
+): ModelMode[] {
+    const live = getMachineModelModes(flavor, machineMetadata);
+    return live.length > 0 ? live : getHardcodedModelModes(flavor, translate);
+}
+
+/** The newest catalog among the machines, for screens not tied to one machine. */
+export function pickModelCatalogCarrier(
+    machines: ReadonlyArray<{ active?: boolean; metadata: (ModelCatalogCarrier & { modelCatalog?: { detectedAt?: number } | null }) | null }>,
+): ModelCatalogCarrier {
+    let best: { metadata: ModelCatalogCarrier; rank: number } | null = null;
+    for (const machine of machines) {
+        const catalog = machine.metadata?.modelCatalog;
+        if (!catalog) continue;
+        const rank = (machine.active ? 1e15 : 0) + (catalog.detectedAt ?? 0);
+        if (!best || rank > best.rank) {
+            best = { metadata: machine.metadata, rank };
+        }
+    }
+    return best?.metadata ?? null;
+}
+
 export function getHardcodedModelModes(flavor: AgentFlavor, _translate: Translate): ModelMode[] {
     if (flavor === 'codex') {
         return getCodexModelModes();
@@ -363,6 +418,7 @@ export function getAvailableModels(
     metadata: Metadata | null | undefined,
     translate: Translate,
     selectedKey?: string | null,
+    machineMetadata?: ModelCatalogCarrier,
 ): ModelMode[] {
     if (isRigMetadataV1(metadata)) {
         const models: ModelMode[] = sortRigModelsForPicker(getRigModels(metadata)).map((model) => ({
@@ -422,7 +478,7 @@ export function getAvailableModels(
     }
     return includeConfiguredModel(
         flavor,
-        getHardcodedModelModes(flavor, translate),
+        getModelModesForMachine(flavor, translate, machineMetadata),
         selectedKey,
     );
 }
@@ -578,12 +634,20 @@ export function getEffortLevelsForModel(
     flavor: AgentFlavor,
     modelKey: string,
     metadata?: Metadata | null,
+    machineMetadata?: ModelCatalogCarrier,
 ): EffortLevel[] {
     if (isRigMetadataV1(metadata)) {
         return getRigReasoningLevels(metadata, modelKey).map((level) => ({
             key: level,
             name: effortDisplayName(level),
         }));
+    }
+    // The harness's own answer for this model beats the tables below, which
+    // only know the models that existed when this client was built.
+    const reported = getMachineModelCatalog(machineMetadata, flavor)
+        .find((entry) => entry.code === modelKey)?.efforts;
+    if (reported && reported.length > 0) {
+        return effortLevels(reported);
     }
     // Claude's effort scale is a property of the SDK rather than of the model:
     // one union for every model, and a level the chosen model cannot reach is

@@ -17,7 +17,7 @@ import { resolveAbsolutePath } from '@/utils/pathUtils';
 import { createWorktree } from '@/utils/worktree';
 import {
     getEffortLevelsForModel,
-    getHardcodedModelModes,
+    getModelModesForMachine,
     getHardcodedPermissionModes,
     filterPermissionModesForCli,
     getSupportsWorktree,
@@ -367,7 +367,7 @@ export function useStartSessionFromDraft() {
                 modelMode: rigCreation.defaultModelKey ?? '',
                 effortLevel: rigCreation.defaultEffortForModel(rigCreation.defaultModelKey),
             }
-            : resolveAgentDefaultConfig(defaultOverrides, agentType, machine.metadata?.happyCliVersion);
+            : resolveAgentDefaultConfig(defaultOverrides, agentType, machine.metadata?.happyCliVersion, machine.metadata);
         const permission = resolveOption<{ key: string }>(
             // The daemon machine's CLI is what will parse the mode; older CLIs
             // drop the whole prompt on modes they do not know (e.g. `auto`).
@@ -385,7 +385,7 @@ export function useStartSessionFromDraft() {
         const model = resolveOption<{ key: string }>(
             rigCreation?.models ?? includeConfiguredModel(
                 agentType,
-                getHardcodedModelModes(agentType, t),
+                getModelModesForMachine(agentType, t, machine.metadata),
                 defaults.modelMode,
             ),
             agentChanged
@@ -397,7 +397,7 @@ export function useStartSessionFromDraft() {
         const effort = resolveOption<{ key: string }>(
             rigCreation
                 ? rigCreation.effortsForModel(model?.key).map((key) => ({ key, name: key }))
-                : getEffortLevelsForModel(agentType, model?.key ?? 'default'),
+                : getEffortLevelsForModel(agentType, model?.key ?? 'default', null, machine.metadata),
             agentChanged
                 ? [effortDefault]
                 : [draft.effortLevel, effortDefault],

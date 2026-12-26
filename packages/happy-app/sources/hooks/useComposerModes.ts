@@ -10,7 +10,7 @@ import {
 import type { ModelMode, PermissionMode } from '@/components/PermissionModeSelector';
 import { resolveAgentDefaultConfig } from '@/sync/agentDefaults';
 import { getRigReasoningSelection, isRigMetadata } from '@/sync/rig';
-import { useSetting } from '@/sync/storage';
+import { useMachine, useSetting } from '@/sync/storage';
 import type { Session } from '@/sync/storageTypes';
 import { t } from '@/text';
 
@@ -41,9 +41,11 @@ export function useComposerModes(session: Session | null | undefined): ComposerM
     const cliVersion = metadata?.version;
     const isRig = isRigMetadata(metadata);
     const agentDefaultOverrides = useSetting('agentDefaultOverrides');
+    // The machine this chat runs on publishes what its harness offers.
+    const machineMetadata = useMachine(metadata?.machineId ?? '')?.metadata;
     const effectiveAgentDefaults = React.useMemo(() => (
-        resolveAgentDefaultConfig(agentDefaultOverrides, flavor, cliVersion)
-    ), [agentDefaultOverrides, cliVersion, flavor]);
+        resolveAgentDefaultConfig(agentDefaultOverrides, flavor, cliVersion, isRig ? null : machineMetadata)
+    ), [agentDefaultOverrides, cliVersion, flavor, machineMetadata, isRig]);
 
     const availableModels = React.useMemo(() => (
         getAvailableModels(
@@ -51,8 +53,9 @@ export function useComposerModes(session: Session | null | undefined): ComposerM
             metadata,
             t,
             session?.modelMode ?? (isRig ? null : effectiveAgentDefaults.modelMode),
+            machineMetadata,
         )
-    ), [flavor, metadata, session?.modelMode, effectiveAgentDefaults.modelMode, isRig]);
+    ), [flavor, metadata, session?.modelMode, effectiveAgentDefaults.modelMode, isRig, machineMetadata]);
     const availableModes = React.useMemo(() => (
         getAvailablePermissionModes(flavor, metadata, t, session?.permissionMode)
     ), [flavor, metadata, session?.permissionMode]);
@@ -81,8 +84,8 @@ export function useComposerModes(session: Session | null | undefined): ComposerM
 
     const modelKey = modelMode?.key ?? 'default';
     const availableEffortLevels = React.useMemo<EffortLevel[]>(() => (
-        getEffortLevelsForModel(flavor, modelKey, metadata)
-    ), [flavor, modelKey, metadata]);
+        getEffortLevelsForModel(flavor, modelKey, metadata, machineMetadata)
+    ), [flavor, modelKey, metadata, machineMetadata]);
     const effortLevel = React.useMemo<EffortLevel | null>(() => (
         resolveCurrentOption(availableEffortLevels, [
             session?.effortLevel,

@@ -6,7 +6,8 @@ import { ItemGroup } from '@/components/ItemGroup';
 import { ItemList } from '@/components/ItemList';
 import {
     getEffortLevelsForModel,
-    getHardcodedModelModes,
+    getModelModesForMachine,
+    pickModelCatalogCarrier,
     getHardcodedPermissionModes,
     includeConfiguredModel,
     type ModeOption,
@@ -66,6 +67,7 @@ export default function AgentsSettingsScreen() {
     const [agentDefaultOverrides, setAgentDefaultOverrides] = useSettingMutable('agentDefaultOverrides');
     const [expanded, setExpanded] = React.useState<ExpandedField>(null);
     const machines = useAllMachines({ includeOffline: true });
+    const catalogCarrier = React.useMemo(() => pickModelCatalogCarrier(machines), [machines]);
     const machineChoices = React.useMemo(() => (
         collectMachineChoices(machines).sort((left, right) => (
             Number(right.online) - Number(left.online)
@@ -118,7 +120,7 @@ export default function AgentsSettingsScreen() {
     );
 
     const renderField = (agent: AgentKey, config: FieldConfig) => {
-        const effectiveDefaults = resolveAgentDefaultConfig(agentDefaultOverrides, agent);
+        const effectiveDefaults = resolveAgentDefaultConfig(agentDefaultOverrides, agent, undefined, catalogCarrier);
         const effectiveValue = effectiveDefaults[config.field];
         const overrideValue = getAgentDefaultOverrideValue(agentDefaultOverrides, agent, config.field);
         const hasOverride = hasAgentDefaultOverride(agentDefaultOverrides, agent, config.field);
@@ -234,14 +236,14 @@ export default function AgentsSettingsScreen() {
 
             {configurableAgentKeys.map((agent) => {
                 const codeDefaults = getCodeAgentDefaults(agent);
-                const effectiveDefaults = resolveAgentDefaultConfig(agentDefaultOverrides, agent);
+                const effectiveDefaults = resolveAgentDefaultConfig(agentDefaultOverrides, agent, undefined, catalogCarrier);
                 const permissionOptions = getHardcodedPermissionModes(agent, t);
                 const modelOptions = includeConfiguredModel(
                     agent,
-                    getHardcodedModelModes(agent, t),
+                    getModelModesForMachine(agent, t, catalogCarrier),
                     effectiveDefaults.modelMode,
                 ).filter((option) => option.key !== 'default');
-                const effortOptions = getEffortLevelsForModel(agent, effectiveDefaults.modelMode);
+                const effortOptions = getEffortLevelsForModel(agent, effectiveDefaults.modelMode, null, catalogCarrier);
                 const fields: FieldConfig[] = [
                     {
                         field: 'permissionMode',

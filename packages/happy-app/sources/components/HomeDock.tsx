@@ -54,7 +54,7 @@ import {
 import type { Session } from '@/sync/storageTypes';
 import {
     getEffortLevelsForModel,
-    getHardcodedModelModes,
+    getModelModesForMachine,
     getHardcodedPermissionModes,
     filterPermissionModesForCli,
     getSupportsWorktree,
@@ -846,6 +846,7 @@ export const HomeDock = React.memo(({
         if (createsBot && !supportsBots) setCreatesBot(false);
     }, [createsBot, setCreatesBot, supportsBots]);
     const happyCliVersion = selectedChoice?.happyMachine?.metadata?.happyCliVersion;
+    const happyMachineMetadata = selectedChoice?.happyMachine?.metadata;
     const supportsWorktree = rigCreation?.supportsWorktrees
         ?? (agentType === 'rig' ? false : getSupportsWorktree(agentType));
     const selectedWorktreeKey = sessionType === 'worktree'
@@ -944,7 +945,7 @@ export const HomeDock = React.memo(({
             modelMode: rigCreation.defaultModelKey ?? '',
             effortLevel: rigCreation.defaultEffortForModel(rigCreation.defaultModelKey),
         }
-        : resolveAgentDefaultConfig(defaultOverrides, agentType, happyCliVersion), [agentType, defaultOverrides, happyCliVersion, rigCreation]);
+        : resolveAgentDefaultConfig(defaultOverrides, agentType, happyCliVersion, happyMachineMetadata), [agentType, defaultOverrides, happyCliVersion, happyMachineMetadata, rigCreation]);
     const permissionOptions = React.useMemo(
         // The CLI daemon on the picked computer is what will parse the mode;
         // older CLIs drop the whole prompt on modes they do not know (`auto`).
@@ -957,10 +958,10 @@ export const HomeDock = React.memo(({
     const modelOptions = React.useMemo(
         () => rigCreation?.models ?? includeConfiguredModel(
             agentType,
-            getHardcodedModelModes(agentType, t),
+            getModelModesForMachine(agentType, t, happyMachineMetadata),
             defaults.modelMode,
         ),
-        [agentType, defaults.modelMode, rigCreation],
+        [agentType, defaults.modelMode, rigCreation, happyMachineMetadata],
     );
     // The code default last: when the saved and configured modes were both
     // filtered out for an old CLI, land there rather than on whichever mode
@@ -974,7 +975,7 @@ export const HomeDock = React.memo(({
     const effortOptions = React.useMemo(
         () => rigCreation
             ? rigCreation.effortsForModel(currentModel?.key).map((key) => ({ key, name: key }))
-            : getEffortLevelsForModel(agentType, currentModel?.key ?? 'default'),
+            : getEffortLevelsForModel(agentType, currentModel?.key ?? 'default', null, happyMachineMetadata),
         [agentType, currentModel?.key, rigCreation],
     );
     const currentEffortDefault = rigCreation?.defaultEffortForModel(currentModel?.key)
@@ -1250,14 +1251,14 @@ export const HomeDock = React.memo(({
                 modelMode: nextRigCreation.defaultModelKey ?? '',
                 effortLevel: nextRigCreation.defaultEffortForModel(nextRigCreation.defaultModelKey),
             }
-            : resolveAgentDefaultConfig(defaultOverrides, agent, happyCliVersion);
+            : resolveAgentDefaultConfig(defaultOverrides, agent, happyCliVersion, happyMachineMetadata);
         // Choosing Happy Agent no longer moves the machine selection: the computer already covers
         // both daemons, and switching it under the person was what made the picker show two.
         setAgentType(agent);
         setPermissionMode(nextDefaults.permissionMode);
         setModelMode(nextDefaults.modelMode);
         if (nextDefaults.effortLevel) setEffortLevel(nextDefaults.effortLevel);
-    }, [defaultOverrides, happyCliVersion, rigSelectionCreation, setAgentType, setEffortLevel, setModelMode, setPermissionMode]);
+    }, [defaultOverrides, happyCliVersion, happyMachineMetadata, rigSelectionCreation, setAgentType, setEffortLevel, setModelMode, setPermissionMode]);
 
     React.useEffect(() => {
         if (resolvedAgentType !== agentType) {
