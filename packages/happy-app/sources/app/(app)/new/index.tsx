@@ -60,7 +60,7 @@ import {
 import {
     filterPermissionModesForCli,
     getHardcodedPermissionModes,
-    getHardcodedModelModes,
+    getModelModesForMachine,
     getEffortLevelsForModel,
     getSupportsWorktree,
     includeConfiguredModel,
@@ -905,6 +905,7 @@ function NewSessionScreen() {
     );
     const rigCreation = selectedAgent === 'rig' ? selectedRigCreation : null;
     const happyCliVersion = selectedChoice?.happyMachine?.metadata?.happyCliVersion;
+    const happyMachineMetadata = selectedChoice?.happyMachine?.metadata;
     const supportsWorktree = rigCreation?.supportsWorktrees
         ?? (selectedAgent === 'rig' ? false : getSupportsWorktree(selectedAgent));
     const selectedHomeDir = selectedChoice?.happyMachine?.metadata?.homeDir
@@ -1107,14 +1108,14 @@ function NewSessionScreen() {
             modelMode: rigCreation.defaultModelKey ?? '',
             effortLevel: rigCreation.defaultEffortForModel(rigCreation.defaultModelKey),
         }
-        : resolveAgentDefaultConfig(agentDefaultOverrides, selectedAgent, happyCliVersion), [agentDefaultOverrides, happyCliVersion, selectedAgent, rigCreation]);
+        : resolveAgentDefaultConfig(agentDefaultOverrides, selectedAgent, happyCliVersion, happyMachineMetadata), [agentDefaultOverrides, happyCliVersion, happyMachineMetadata, selectedAgent, rigCreation]);
     const modelModes = React.useMemo<ModelMode[]>(
         () => rigCreation?.models ?? includeConfiguredModel(
             selectedAgent,
-            getHardcodedModelModes(selectedAgent, t),
+            getModelModesForMachine(selectedAgent, t, happyMachineMetadata),
             effectiveAgentDefaults.modelMode,
         ),
-        [selectedAgent, effectiveAgentDefaults.modelMode, rigCreation],
+        [selectedAgent, effectiveAgentDefaults.modelMode, rigCreation, happyMachineMetadata],
     );
 
     const currentModel = resolveSelectedOption(modelModes, modelIndex);
@@ -1123,7 +1124,7 @@ function NewSessionScreen() {
     const effortLevels = React.useMemo<EffortLevel[]>(
         () => rigCreation
             ? rigCreation.effortsForModel(currentModelKey).map((key) => ({ key, name: key }))
-            : getEffortLevelsForModel(selectedAgent, currentModelKey),
+            : getEffortLevelsForModel(selectedAgent, currentModelKey, null, happyMachineMetadata),
         [selectedAgent, currentModelKey, rigCreation],
     );
     const effectiveEffortDefault = rigCreation?.defaultEffortForModel(currentModelKey)

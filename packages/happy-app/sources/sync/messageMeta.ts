@@ -2,7 +2,7 @@ import type { Session } from './storageTypes';
 import type { Settings } from './settings';
 import type { MessageMeta } from './typesMessageMeta';
 import { resolveSessionState } from './sessionState';
-import { getAgentDefaultOverride, resolveAgentDefaultConfig, retirePermissionMode } from './agentDefaults';
+import { getAgentDefaultOverride, resolveAgentDefaultConfig, retirePermissionMode, type ModelCatalogCarrier } from './agentDefaults';
 import { permissionModeSupportedByCli } from '@/components/modelModeOptions';
 import type { PermissionModeKey } from '@/components/PermissionModeSelector';
 import {
@@ -73,6 +73,7 @@ export class UnsupportedPermissionModeError extends Error {
 export function resolveMessageModeMeta(
     session: Pick<Session, 'permissionMode' | 'modelMode' | 'metadata' | 'effortLevel' | 'serviceTier'>,
     settings?: Pick<Settings, 'agentDefaultOverrides'>,
+    machineMetadata?: ModelCatalogCarrier,
 ): MessageModeMeta {
     if (isRigMetadataV1(session.metadata)) {
         // The local mirror is the composer (draft, then lastMode); the
@@ -131,7 +132,7 @@ export function resolveMessageModeMeta(
     // Agy maps its model + effort pair independently at the provider boundary.
     // In either case an omitted fallback could execute differently from the UI.
     if (flavor === 'codex' || flavor === 'agy') {
-        const defaults = resolveAgentDefaultConfig(settings?.agentDefaultOverrides, flavor, cliVersion);
+        const defaults = resolveAgentDefaultConfig(settings?.agentDefaultOverrides, flavor, cliVersion, machineMetadata);
         meta.permissionMode = supported(retirePermissionMode(session.permissionMode ?? defaults.permissionMode));
 
         const modelMode = session.modelMode ?? defaults.modelMode;

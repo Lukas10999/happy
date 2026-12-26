@@ -482,6 +482,13 @@ export interface DecryptedMessage {
 // Machine states
 //
 
+const ModelCatalogEntrySchema = z.object({
+    code: z.string(),
+    value: z.string(),
+    description: z.string().nullish(),
+    efforts: z.array(z.string()).optional(),
+});
+
 export const MachineMetadataSchema = z.object({
     autoRestoreSessions: z.boolean().optional(),
     host: z.string(),
@@ -506,6 +513,13 @@ export const MachineMetadataSchema = z.object({
         agy: z.boolean().optional(), // optional: older CLIs don't report agy
         rig: z.boolean().optional(), // Rig runs its own Happy-connected daemon
         detectedAt: z.number(),
+    }).optional(),
+    // What the machine's Claude Code and Codex report as their models
+    // (happy-cli utils/modelCatalog.ts). Preferred over the built-in lists.
+    modelCatalog: z.object({
+        claude: z.array(ModelCatalogEntrySchema).optional(),
+        codex: z.array(ModelCatalogEntrySchema).optional(),
+        detectedAt: z.number().optional(),
     }).optional(),
     // Rig registers as its own machine instead of being launched by happy-cli.
     // Keep its creation catalog so the new-session UI can send Rig-native

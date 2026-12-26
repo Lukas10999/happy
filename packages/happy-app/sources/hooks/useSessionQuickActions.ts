@@ -210,7 +210,11 @@ export function useSessionQuickActions(
 
         let modeMeta: ReturnType<typeof resolveMessageModeMeta>;
         try {
-            modeMeta = resolveMessageModeMeta(session, storage.getState().settings);
+            modeMeta = resolveMessageModeMeta(
+                session,
+                storage.getState().settings,
+                storage.getState().machines[session.metadata?.machineId ?? '']?.metadata,
+            );
         } catch (error) {
             if (error instanceof UnsupportedPermissionModeError) {
                 // Refuse loudly instead of substituting a mode: swapping in a

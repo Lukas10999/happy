@@ -124,7 +124,7 @@ vi.mock('@/components/modelModeOptions', () => ({
         { key: 'yolo', name: 'YOLO' },
         { key: 'bypassPermissions', name: 'YOLO' },
     ],
-    getHardcodedModelModes: () => [
+    getModelModesForMachine: () => [
         { key: 'default', name: 'Default' },
         { key: 'opus', name: 'Opus' },
     ],

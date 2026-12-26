@@ -107,16 +107,65 @@ export function getAgentDefaultOverride(
         : { ...override, permissionMode };
 }
 
+export type ModelCatalogEntry = {
+    code: string;
+    value: string;
+    description?: string | null;
+    efforts?: string[];
+};
+
+export type ModelCatalogCarrier = {
+    modelCatalog?: {
+        claude?: ModelCatalogEntry[];
+        codex?: ModelCatalogEntry[];
+    } | null;
+} | null | undefined;
+
+/**
+ * The models the machine's own harness reports for this flavor, in its order
+ * with its default first. Empty when the machine runs a CLI that predates the
+ * catalog, or for a flavor that does not publish one.
+ */
+export function getMachineModelCatalog(
+    machineMetadata: ModelCatalogCarrier,
+    flavor: string | null | undefined,
+): ModelCatalogEntry[] {
+    const key = normalizeAgentKey(flavor);
+    if (key !== 'claude' && key !== 'codex') {
+        return [];
+    }
+    return machineMetadata?.modelCatalog?.[key] ?? [];
+}
+
+/**
+ * The built-in default model, unless the machine's catalog no longer lists it:
+ * then the harness's own default (the catalog's first row) stands in, so a
+ * retired id compiled into this client is never what an unpicked chat sends.
+ */
+function resolveCodeDefaultModel(
+    modelMode: string,
+    flavor: string | null | undefined,
+    machineMetadata: ModelCatalogCarrier,
+): string {
+    const catalog = getMachineModelCatalog(machineMetadata, flavor);
+    if (catalog.length === 0 || modelMode === 'default' || catalog.some((entry) => entry.code === modelMode)) {
+        return modelMode;
+    }
+    return catalog[0].code;
+}
+
 export function resolveAgentDefaultConfig(
     overrides: AgentDefaultOverrides | null | undefined,
     flavor: string | null | undefined,
     cliVersion?: string | null,
+    machineMetadata?: ModelCatalogCarrier,
 ): AgentDefaultConfig {
     const codeDefaults = getCodeAgentDefaults(flavor, cliVersion);
     const userOverride = getAgentDefaultOverride(overrides, flavor);
     return {
         permissionMode: userOverride.permissionMode ?? codeDefaults.permissionMode,
-        modelMode: userOverride.modelMode ?? codeDefaults.modelMode,
+        modelMode: userOverride.modelMode
+            ?? resolveCodeDefaultModel(codeDefaults.modelMode, flavor, machineMetadata),
         effortLevel: userOverride.effortLevel ?? codeDefaults.effortLevel,
     };
 }

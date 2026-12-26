@@ -7,6 +7,9 @@ import {
     getAgyModelModes,
     getAgyPermissionModes,
     getAvailableModels,
+    getMachineModelModes,
+    getModelModesForMachine,
+    pickModelCatalogCarrier,
     getAvailablePermissionModes,
     getCodexModelModes,
     getCodexPermissionModes,
@@ -23,6 +26,7 @@ import {
     mapMetadataOptions,
     resolveCurrentOption,
 } from './modelModeOptions';
+import { resolveAgentDefaultConfig } from '@/sync/agentDefaults';
 import { sortPermissionModes } from '@/utils/permissionModeLabels';
 import { rigMetadataFixture } from '@/sync/__testdata__/rigMetadata';
 
@@ -149,6 +153,10 @@ describe('modelModeOptions', () => {
     it('only offers the current-generation claude models', () => {
         const models = getClaudeModelModes();
         expect(models.map((model) => model.key)).toEqual([
+            'claude-opus-5-6',
+            'claude-fable-5-2',
+            'claude-sonnet-5-6',
+            'claude-haiku-5-5',
             'claude-fable-5-1',
             'claude-fable-5',
             'claude-opus-5-5',
@@ -158,6 +166,10 @@ describe('modelModeOptions', () => {
             'claude-sonnet-5',
         ]);
         expect(models.map((model) => model.name)).toEqual([
+            'Opus 5.6',
+            'Fable 5.2',
+            'Sonnet 5.6',
+            'Haiku 5.5',
             'Fable 5.1',
             'Fable 5',
             'Opus 5.5',
@@ -451,5 +463,55 @@ describe('modelModeOptions', () => {
     it('cuts mid-word only when there is no boundary to fall back on', () => {
         expect(truncateModelLabel('Supercalifragilisticexpialidocious'))
             .toBe('Supercalifragili\u2026');
+    });
+});
+
+describe('machine model catalog', () => {
+    const machineMetadata = {
+        modelCatalog: {
+            claude: [
+                { code: 'claude-opus-9', value: 'Opus 9', description: 'newest', efforts: ['low', 'max'] },
+                { code: 'claude-fable-9', value: 'Fable 9' },
+            ],
+            detectedAt: 5,
+        },
+    };
+
+    it('offers what the machine reports instead of the built-in list', () => {
+        expect(getModelModesForMachine('claude', (key) => key, machineMetadata)).toEqual([
+            { key: 'claude-opus-9', name: 'Opus 9', description: 'newest', providerId: 'anthropic', providerName: 'Anthropic', thinkingLevels: ['low', 'max'] },
+            { key: 'claude-fable-9', name: 'Fable 9', description: null, providerId: 'anthropic', providerName: 'Anthropic' },
+        ]);
+        expect(getAvailableModels('claude', null, (key) => key, null, machineMetadata).map((model) => model.key))
+            .toEqual(['claude-opus-9', 'claude-fable-9']);
+    });
+
+    it('keeps the built-in list for a flavor or machine without a catalog', () => {
+        expect(getMachineModelModes('codex', machineMetadata)).toEqual([]);
+        expect(getModelModesForMachine('codex', (key) => key, machineMetadata)).toEqual(getCodexModelModes());
+        expect(getModelModesForMachine('claude', (key) => key, null)).toEqual(getClaudeModelModes());
+        expect(getModelModesForMachine('claude', (key) => key, { modelCatalog: { claude: [] } })).toEqual(getClaudeModelModes());
+    });
+
+    it('takes a model\'s efforts from the catalog', () => {
+        expect(getEffortLevelsForModel('claude', 'claude-opus-9', null, machineMetadata).map((level) => level.key))
+            .toEqual(['low', 'max']);
+        expect(getEffortLevelsForModel('claude', 'claude-fable-9', null, machineMetadata).map((level) => level.key))
+            .toEqual(['low', 'medium', 'high', 'xhigh', 'max']);
+    });
+
+    it('replaces a built-in default the catalog no longer lists, never a user override', () => {
+        expect(resolveAgentDefaultConfig({}, 'claude', undefined, machineMetadata).modelMode).toBe('claude-opus-9');
+        expect(resolveAgentDefaultConfig({ claude: { modelMode: 'claude-fable-9' } }, 'claude', undefined, machineMetadata).modelMode).toBe('claude-fable-9');
+        expect(resolveAgentDefaultConfig({ claude: { modelMode: 'my-own' } }, 'claude', undefined, machineMetadata).modelMode).toBe('my-own');
+        expect(resolveAgentDefaultConfig({}, 'claude').modelMode).toBe('claude-opus-5');
+        expect(resolveAgentDefaultConfig({}, 'codex', undefined, machineMetadata).modelMode).toBe('gpt-5.6-sol');
+    });
+
+    it('picks the newest catalog of an online machine for machine-less screens', () => {
+        const offline = { active: false, metadata: { modelCatalog: { claude: [], detectedAt: 99 } } };
+        const online = { active: true, metadata: machineMetadata };
+        expect(pickModelCatalogCarrier([offline, online, { active: true, metadata: null }])).toBe(machineMetadata);
+        expect(pickModelCatalogCarrier([{ active: true, metadata: null }])).toBeNull();
     });
 });
