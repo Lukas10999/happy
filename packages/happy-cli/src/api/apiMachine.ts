@@ -15,6 +15,7 @@ import { encodeBase64, decodeBase64, encrypt, decrypt } from './encryption';
 import { backoff } from '@/utils/time';
 import { RpcHandlerManager } from './rpc/RpcHandlerManager';
 import { detectCLIAvailability, CLIAvailability } from '@/utils/detectCLI';
+import { discoverModelCatalog, sameModelCatalog } from '@/utils/modelCatalog';
 import { detectResumeSupport, type ResumeSupport } from '@/resume/localHappyAgentAuth';
 import {
     releaseReconnectCapabilityMonitor,
@@ -146,10 +147,15 @@ async function withCodexAppServerClient<T>(handler: (client: CodexAppServerClien
     }
 }
 
+/** How often the daemon re-asks the harnesses for their models. */
+const MODEL_CATALOG_REFRESH_MS = 6 * 60 * 60 * 1000;
+
 export class ApiMachineClient {
     private socket!: Socket<ServerToDaemonEvents, DaemonToServerEvents>;
     private keepAliveInterval: NodeJS.Timeout | null = null;
     private lastKnownCLIAvailability: CLIAvailability | null = null;
+    private modelCatalogProbeAt = 0;
+    private modelCatalogProbeRunning = false;
     private lastKnownResumeSupport: ResumeSupport | null = null;
     private rpcHandlerManager: RpcHandlerManager;
     private resumeSessionHandler: ((sessionId: string, options?: ResumeSessionOptions) => Promise<SpawnSessionResult>) | null = null;
@@ -666,6 +672,45 @@ export class ApiMachineClient {
                 logger.debug('[API MACHINE] Failed to update machine capabilities:', err);
             });
         }
+
+        // A harness that appeared or went away changes the catalog right away;
+        // otherwise the interval below catches CLI updates and new releases.
+        this.refreshModelCatalog(newAvailability, cliAvailabilityChanged);
+    }
+
+    /**
+     * Publish what Claude Code and Codex report as their models, at daemon
+     * start and then every MODEL_CATALOG_REFRESH_MS. Runs off the keep-alive
+     * tick, never blocks it, and writes metadata only when the list changed.
+     */
+    private refreshModelCatalog(availability: CLIAvailability, force: boolean) {
+        if (process.env.HAPPY_DISABLE_MODEL_CATALOG === '1' || this.modelCatalogProbeRunning) {
+            return;
+        }
+        const now = Date.now();
+        if (!force && this.modelCatalogProbeAt !== 0 && now - this.modelCatalogProbeAt < MODEL_CATALOG_REFRESH_MS) {
+            return;
+        }
+        this.modelCatalogProbeAt = now;
+        this.modelCatalogProbeRunning = true;
+        void (async () => {
+            try {
+                const previous = this.machine.metadata?.modelCatalog;
+                const catalog = await discoverModelCatalog(availability, previous);
+                if (sameModelCatalog(previous, catalog)) {
+                    return;
+                }
+                await this.updateMachineMetadata((metadata) => ({
+                    ...(metadata || {} as any),
+                    modelCatalog: catalog,
+                }));
+                logger.debug(`[API MACHINE] Model catalog published (claude=${catalog.claude?.length ?? 0}, codex=${catalog.codex?.length ?? 0})`);
+            } catch (err) {
+                logger.debug('[API MACHINE] Failed to publish model catalog:', err);
+            } finally {
+                this.modelCatalogProbeRunning = false;
+            }
+        })();
     }
 
     private startKeepAlive() {

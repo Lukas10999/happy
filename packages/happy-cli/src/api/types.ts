@@ -130,6 +130,13 @@ export type Session = {
   agentStateVersion: number,
 }
 
+const ModelCatalogEntrySchema = z.object({
+  code: z.string(),
+  value: z.string(),
+  description: z.string().nullish(),
+  efforts: z.array(z.string()).optional(),
+})
+
 /**
  * Machine metadata - static information (rarely changes)
  */
@@ -156,6 +163,13 @@ export const MachineMetadataSchema = z.object({
     requiresSameMachine: z.boolean(),
     requiresHappyAgentAuth: z.boolean(),
     happyAgentAuthenticated: z.boolean(),
+    detectedAt: z.number(),
+  }).optional(),
+  // What the installed harnesses report as their models (utils/modelCatalog.ts).
+  // The app prefers this over its built-in picker list.
+  modelCatalog: z.object({
+    claude: z.array(ModelCatalogEntrySchema).optional(),
+    codex: z.array(ModelCatalogEntrySchema).optional(),
     detectedAt: z.number(),
   }).optional(),
 })
